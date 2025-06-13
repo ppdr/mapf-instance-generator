@@ -1,0 +1,1 @@
+# mapf-instance-generator
