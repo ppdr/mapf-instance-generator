@@ -1,5 +1,5 @@
 use crate::grid::Grid;
-use crate::{grid, instance::MAPFInstance};
+use crate::instance::MAPFInstance;
 use rand::Rng;
 
 pub trait MAPFInstanceGenerator {
