@@ -1,10 +1,6 @@
-use crate::generator::{
-    MAPFInstanceGenerator, MAPFInstanceGeneratorError, generate_random_start_goal,
-};
+use crate::generator::GridGenerator;
 use crate::grid::Grid;
-use crate::instance::MAPFInstance;
 use rand::Rng;
-use rand::prelude::*;
 use std::collections::HashSet;
 
 pub struct RandomGenerator {
@@ -25,14 +21,8 @@ impl RandomGenerator {
     }
 }
 
-impl MAPFInstanceGenerator for RandomGenerator {
-    fn generate(
-        &self,
-        width: usize,
-        height: usize,
-        num_agents: usize,
-        seed: Option<u64>,
-    ) -> Result<MAPFInstance, MAPFInstanceGeneratorError> {
+impl GridGenerator for RandomGenerator {
+    fn generate(&self, width: usize, height: usize, seed: Option<u64>) -> Result<Grid, String> {
         // Random generation logic here
 
         let num_obstacles = ((width * height) as f32 * self.obstacle_density) as usize;
@@ -45,9 +35,6 @@ impl MAPFInstanceGenerator for RandomGenerator {
 
         let grid = Grid::new(width, height, obstacles.into_iter().collect());
 
-        let (starts, goals) =
-            generate_random_start_goal(&grid, num_agents, self.allow_duplicate_sg);
-
-        Ok(MAPFInstance::new(grid, starts, goals, true))
+        Ok(grid)
     }
 }

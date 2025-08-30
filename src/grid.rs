@@ -40,7 +40,7 @@ impl Grid {
         free_cells
     }
 
-    pub fn check_connectivity(&self) -> bool {
+    pub fn is_connected(&self) -> bool {
         // スタックを使った深さ優先探索（DFS）で連結性をチェック
         let mut stack = Vec::new(); // スタック
         let mut visited = HashSet::new(); // 訪問済みセルのセット
@@ -92,15 +92,15 @@ mod tests {
     fn test_connectivity() {
         // (0, 0) is unreachable
         let grid = Grid::new(5, 5, vec![(0, 1), (1, 0)]);
-        assert_eq!(grid.check_connectivity(), false);
+        assert_eq!(grid.is_connected(), false);
 
         // All cells are reachable
         let grid = Grid::new(5, 5, vec![(1, 1), (1, 2), (2, 1), (3, 3)]);
-        assert_eq!(grid.check_connectivity(), true);
+        assert_eq!(grid.is_connected(), true);
 
         // All cells are free
         let grid = Grid::new(5, 5, vec![]);
-        assert_eq!(grid.check_connectivity(), true);
+        assert_eq!(grid.is_connected(), true);
 
         // All cells are obstacles
         let grid = Grid::new(
@@ -110,6 +110,6 @@ mod tests {
                 .flat_map(|x| (0..5).map(move |y| (x, y)))
                 .collect::<Vec<_>>(),
         );
-        assert_eq!(grid.check_connectivity(), false);
+        assert_eq!(grid.is_connected(), false);
     }
 }

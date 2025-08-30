@@ -1,11 +1,8 @@
-use crate::generator::{
-    MAPFInstanceGenerator, MAPFInstanceGeneratorError, generate_random_start_goal,
-};
+use crate::generator::GridGenerator;
 use crate::grid::Grid;
-use crate::instance::MAPFInstance;
 use rand::Rng;
-use rand::prelude::*;
 use std::collections::HashSet;
+use std::ops::Range;
 
 struct Rectangle {
     width: usize,
@@ -39,38 +36,30 @@ impl Rectangle {
     }
 }
 
-pub struct UpLeftGenerator {
+pub struct BLGenerator {
     num_obstacles: usize,
-    width_range: (usize, usize),
-    height_range: (usize, usize),
+    obstacle_width_range: Range<usize>,
+    obstacle_height_range: Range<usize>,
 }
 
-impl UpLeftGenerator {
+impl BLGenerator {
     pub fn new(
         num_obstacles: usize,
-        width_range: (usize, usize),
-        height_range: (usize, usize),
+        obstacle_width_range: Range<usize>,
+        obstacle_height_range: Range<usize>,
     ) -> Self {
-        UpLeftGenerator {
+        BLGenerator {
             num_obstacles,
-            width_range,
-            height_range,
+            obstacle_width_range,
+            obstacle_height_range,
         }
     }
 }
 
-impl MAPFInstanceGenerator for UpLeftGenerator {
-    fn generate(
-        &self,
-        width: usize,
-        height: usize,
-        num_agents: usize,
-        seed: Option<u64>,
-    ) -> Result<MAPFInstance, MAPFInstanceGeneratorError> {
-        if width == 0 || height == 0 || num_agents == 0 {
-            return Err(MAPFInstanceGeneratorError::InvalidParameters(
-                "Width, height, and number of agents must be greater than zero.".to_string(),
-            ));
+impl GridGenerator for BLGenerator {
+    fn generate(&self, width: usize, height: usize, seed: Option<u64>) -> Result<Grid, String> {
+        if width == 0 || height == 0 {
+            return Err("Width, height must be greater than zero.".to_string());
         }
 
         let mut rng = rand::rng();
@@ -79,8 +68,8 @@ impl MAPFInstanceGenerator for UpLeftGenerator {
 
         for _ in 0..self.num_obstacles {
             // Generate also small rectangles, that will be ignored later
-            let rect_width = rng.random_range(1..=self.width_range.1);
-            let rect_height = rng.random_range(1..=self.height_range.1);
+            let rect_width = rng.random_range(1..=self.obstacle_width_range.end);
+            let rect_height = rng.random_range(1..=self.obstacle_height_range.end);
 
             let mut rectangle = Rectangle::new(rect_width, rect_height);
 
@@ -101,21 +90,20 @@ impl MAPFInstanceGenerator for UpLeftGenerator {
         // Create obstacles from rectangles
         let mut obstacles = HashSet::new();
         for rect in rectangles {
-            if rect.width < self.width_range.0 || rect.height < self.height_range.0 {
-                continue; // Skip small rectangles
-            }
-
-            // Shrink the rectangle by 1 in each direction
-            for x in rect.x + 1..rect.x + rect.width {
-                for y in rect.y + 1..rect.y + rect.height {
-                    obstacles.insert((x, y));
+            if self.obstacle_width_range.contains(&rect.width)
+                && self.obstacle_height_range.contains(&rect.height)
+            {
+                // Shrink the rectangle by 1 in each direction
+                for x in rect.x + 1..rect.x + rect.width {
+                    for y in rect.y + 1..rect.y + rect.height {
+                        obstacles.insert((x, y));
+                    }
                 }
             }
         }
 
         let grid = Grid::new(width, height, obstacles.into_iter().collect());
-        let (starts, goals) = generate_random_start_goal(&grid, num_agents, false);
 
-        Ok(MAPFInstance::new(grid, starts, goals, false))
+        Ok(grid)
     }
 }

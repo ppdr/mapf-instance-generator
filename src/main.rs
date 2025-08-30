@@ -6,23 +6,26 @@ pub mod generation_algorithm {
     pub mod random;
 }
 
-use generation_algorithm::packing::UpLeftGenerator;
+use generation_algorithm::packing::BLGenerator;
 use generation_algorithm::random::RandomGenerator;
 
-use crate::generator::MAPFInstanceGenerator;
+use crate::generator::GridGenerator;
 
 fn main() {
     let generator = RandomGenerator::new(0.5);
-    let generator = UpLeftGenerator::new(100, (3, 9), (3, 9));
+    let generator = BLGenerator::new(100, 3..9, 3..9);
 
-    let mapf_instance = generator.generate(32, 32, 5, None);
+    let grid = generator.generate(32, 32, None);
+    let grid = grid.unwrap();
 
-    match mapf_instance {
-        Ok(instance) => {
-            instance.print();
-        }
-        Err(e) => {
-            eprintln!("Error generating MAPF instance: {:?}", e);
-        }
+    if !grid.is_connected() {
+        println!("The grid is not fully connected.");
+        return;
     }
+
+    let (starts, goals) = generator::generate_random_start_goal(&grid, 10, false);
+    let instance = instance::MAPFInstance::new(grid, starts, goals, false);
+
+    instance.print();
+    println!("Successfully generated an instance:");
 }

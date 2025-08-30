@@ -2,20 +2,8 @@ use crate::grid::Grid;
 use crate::instance::MAPFInstance;
 use rand::Rng;
 
-pub trait MAPFInstanceGenerator {
-    fn generate(
-        &self,
-        width: usize,
-        height: usize,
-        num_agents: usize,
-        seed: Option<u64>,
-    ) -> Result<MAPFInstance, MAPFInstanceGeneratorError>;
-}
-
-#[derive(Debug)]
-pub enum MAPFInstanceGeneratorError {
-    InvalidParameters(String),
-    GenerationFailed(String),
+pub trait GridGenerator {
+    fn generate(&self, width: usize, height: usize, seed: Option<u64>) -> Result<Grid, String>;
 }
 
 pub fn generate_random_start_goal(
@@ -64,4 +52,13 @@ pub fn generate_random_start_goal(
     }
 
     (starts, goals)
+}
+
+pub fn generate_mapf_instance(
+    grid: Grid,
+    num_agents: usize,
+    allow_duplicate_sg: bool,
+) -> Result<MAPFInstance, String> {
+    let (starts, goals) = generate_random_start_goal(&grid, num_agents, allow_duplicate_sg);
+    Ok(MAPFInstance::new(grid, starts, goals, true))
 }
