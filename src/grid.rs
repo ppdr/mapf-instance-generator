@@ -82,6 +82,31 @@ impl Grid {
         // 全ての空きセルに到達できたかチェック
         visited.len() == self.free_cells().len()
     }
+
+    pub fn save_to_file(&self, path: &str) -> Result<(), String> {
+        use std::fs::File;
+        use std::io::Write;
+
+        let mut file = File::create(path).map_err(|e| e.to_string())?;
+
+        writeln!(file, "type octile").map_err(|e| e.to_string())?;
+        writeln!(file, "height {}", self.height).map_err(|e| e.to_string())?;
+        writeln!(file, "width {}", self.width).map_err(|e| e.to_string())?;
+        writeln!(file, "map").map_err(|e| e.to_string())?;
+
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.obstacles.contains(&(x, y)) {
+                    write!(file, "@").map_err(|e| e.to_string())?;
+                } else {
+                    write!(file, ".").map_err(|e| e.to_string())?;
+                }
+            }
+            writeln!(file).map_err(|e| e.to_string())?;
+        }
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]
