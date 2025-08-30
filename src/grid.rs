@@ -1,13 +1,19 @@
 use std::collections::HashSet;
 
+#[derive(PartialEq, Eq)]
 pub struct Grid {
     pub width: usize,
     pub height: usize,
-    pub obstacles: Vec<(usize, usize)>,
+    pub obstacles: HashSet<(usize, usize)>,
 }
 
 impl Grid {
     pub fn new(width: usize, height: usize, obstacles: Vec<(usize, usize)>) -> Self {
+        let obstacles: HashSet<(usize, usize)> = obstacles
+            .into_iter()
+            .filter(|&(x, y)| x < width && y < height)
+            .collect();
+
         Grid {
             width,
             height,
