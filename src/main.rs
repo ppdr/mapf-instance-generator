@@ -15,17 +15,25 @@ fn main() {
     let generator = RandomGenerator::new(0.5);
     let generator = BLGenerator::new(100, 3..9, 3..9);
 
-    let grid = generator.generate(32, 32, None);
-    let grid = grid.unwrap();
+    for i in 0..1000 {
+        let grid = generator.generate(32, 32, None);
+        let grid = grid.unwrap();
 
-    if !grid.is_connected() {
-        println!("The grid is not fully connected.");
-        return;
+        if !grid.is_connected() {
+            println!("The grid is not fully connected.");
+            return;
+        }
+
+        let (starts, goals) = generator::generate_random_start_goal(&grid, 100, false);
+        let instance = instance::MAPFInstance::new(grid, starts, goals, false);
+
+        let map_path = format!("dataset/{:04}.map", i);
+        let scen_path = format!("dataset/{:04}.scen", i);
+
+        instance.save_map_file(&map_path).unwrap();
+        instance
+            .save_scen_file(&scen_path, &format!("{:04}.map", i))
+            .unwrap();
+        println!("Generated instance {}", i);
     }
-
-    let (starts, goals) = generator::generate_random_start_goal(&grid, 10, false);
-    let instance = instance::MAPFInstance::new(grid, starts, goals, false);
-
-    instance.print();
-    println!("Successfully generated an instance:");
 }
