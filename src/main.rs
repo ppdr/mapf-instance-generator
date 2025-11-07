@@ -34,13 +34,12 @@ fn main() {
         let (starts, goals) = generator::generate_random_start_goal(&grid, 100, false);
         let instance = instance::MAPFInstance::new(grid, starts, goals, false);
 
-        let map_path = format!("dataset/{:04}.map", i);
-        let scen_path = format!("dataset/{:04}.scen", i);
+        let dataset_dir = format!("dataset/{}", generator.name());
+        let base_name = format!("{:04}", i);
 
-        instance.save_map_file(&map_path).unwrap();
         instance
-            .save_scen_file(&scen_path, &format!("{:04}.map", i))
+            .save_instance_files(&dataset_dir, &base_name)
             .unwrap();
-        println!("Generated instance {}", i);
+        println!("Generated instance {}", base_name);
     }
 }
