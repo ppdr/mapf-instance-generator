@@ -1,6 +1,7 @@
 use crate::generator::GridGenerator;
 use crate::grid::Grid;
-use rand::Rng;
+use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -19,13 +20,6 @@ impl Rectangle {
             x: 0,
             y: 0,
         }
-    }
-
-    fn contains(&self, point: (usize, usize)) -> bool {
-        point.0 >= self.x
-            && point.0 < self.x + self.width
-            && point.1 >= self.y
-            && point.1 < self.y + self.height
     }
 
     fn intersects(&self, other: &Rectangle) -> bool {
@@ -62,7 +56,10 @@ impl GridGenerator for BLGenerator {
             return Err("Width, height must be greater than zero.".to_string());
         }
 
-        let mut rng = rand::rng();
+        let mut rng: StdRng = match seed {
+            Some(s) => StdRng::seed_from_u64(s),
+            None => StdRng::from_os_rng(),
+        };
 
         let mut rectangles: Vec<Rectangle> = Vec::new();
 

@@ -1,6 +1,7 @@
 use crate::generator::GridGenerator;
 use crate::grid::Grid;
-use rand::Rng;
+use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
 use std::ops::Range;
 
 pub struct StructuredGenerator {
@@ -35,7 +36,10 @@ impl GridGenerator for StructuredGenerator {
             return Err("Width, height must be greater than zero.".to_string());
         }
 
-        let mut rng = rand::rng();
+        let mut rng: StdRng = match seed {
+            Some(s) => StdRng::seed_from_u64(s),
+            None => StdRng::from_os_rng(),
+        };
 
         let obstacle_width = rng.random_range(self.obstacle_width_range.clone());
         let obstacle_height = rng.random_range(self.obstacle_height_range.clone());
