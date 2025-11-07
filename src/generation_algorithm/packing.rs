@@ -51,6 +51,17 @@ impl BLGenerator {
 }
 
 impl GridGenerator for BLGenerator {
+    fn name(&self) -> String {
+        format!(
+            "bottomleft_n{}_ow[{}-{}]_oh[{}-{}]",
+            self.num_obstacles,
+            self.obstacle_width_range.start,
+            self.obstacle_width_range.end,
+            self.obstacle_height_range.start,
+            self.obstacle_height_range.end,
+        )
+    }
+
     fn generate(&self, width: usize, height: usize, seed: Option<u64>) -> Result<Grid, String> {
         if width == 0 || height == 0 {
             return Err("Width, height must be greater than zero.".to_string());

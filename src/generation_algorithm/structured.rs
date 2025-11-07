@@ -31,6 +31,20 @@ impl StructuredGenerator {
 }
 
 impl GridGenerator for StructuredGenerator {
+    fn name(&self) -> String {
+        format!(
+            "grid_ow[{}-{}]_oh[{}-{}]_aw[{}-{}]_ah[{}-{}]",
+            self.obstacle_width_range.start,
+            self.obstacle_width_range.end,
+            self.obstacle_height_range.start,
+            self.obstacle_height_range.end,
+            self.aisle_width_range.start,
+            self.aisle_width_range.end,
+            self.aisle_height_range.start,
+            self.aisle_height_range.end
+        )
+    }
+
     fn generate(&self, width: usize, height: usize, seed: Option<u64>) -> Result<Grid, String> {
         if width == 0 || height == 0 {
             return Err("Width, height must be greater than zero.".to_string());

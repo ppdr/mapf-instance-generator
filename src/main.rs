@@ -20,6 +20,8 @@ fn main() {
     // let generator = StructuredGenerator::new(3..9, 3..9, 2..3, 2..3, true);
     // let generator = generation_algorithm::room::RoomGenerator::new(4, 4, 1..3);
 
+    println!("Using generator: {}", generator.name());
+
     for i in 0..5000 {
         let grid = generator.generate(32, 32, None);
         let grid = grid.unwrap();

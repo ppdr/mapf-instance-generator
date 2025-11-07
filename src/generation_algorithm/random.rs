@@ -23,6 +23,10 @@ impl RandomGenerator {
 }
 
 impl GridGenerator for RandomGenerator {
+    fn name(&self) -> String {
+        format!("random_d{}", self.obstacle_density)
+    }
+
     fn generate(&self, width: usize, height: usize, seed: Option<u64>) -> Result<Grid, String> {
         // Random generation logic here
 

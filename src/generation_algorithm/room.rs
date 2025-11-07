@@ -46,6 +46,13 @@ impl RoomGenerator {
 }
 
 impl GridGenerator for RoomGenerator {
+    fn name(&self) -> String {
+        format!(
+            "room_n[{}x{}]_p[{}-{}]",
+            self.rows, self.cols, self.passage_per_room.start, self.passage_per_room.end
+        )
+    }
+
     fn generate(&self, width: usize, height: usize, seed: Option<u64>) -> Result<Grid, String> {
         if width == 0 || height == 0 {
             return Err("Width, height must be greater than zero.".to_string());
