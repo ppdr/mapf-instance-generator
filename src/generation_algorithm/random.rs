@@ -1,6 +1,7 @@
 use crate::generator::GridGenerator;
 use crate::grid::Grid;
-use rand::Rng;
+use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
 use std::collections::HashSet;
 
 pub struct RandomGenerator {
@@ -22,12 +23,19 @@ impl RandomGenerator {
 }
 
 impl GridGenerator for RandomGenerator {
+    fn name(&self) -> String {
+        format!("random_d{}", self.obstacle_density)
+    }
+
     fn generate(&self, width: usize, height: usize, seed: Option<u64>) -> Result<Grid, String> {
         // Random generation logic here
 
         let num_obstacles = ((width * height) as f32 * self.obstacle_density) as usize;
 
-        let mut rng = rand::rng();
+        let mut rng: StdRng = match seed {
+            Some(s) => StdRng::seed_from_u64(s),
+            None => StdRng::from_os_rng(),
+        };
 
         let obstacles: HashSet<(usize, usize)> = (0..num_obstacles)
             .map(|_| (rng.random_range(0..width), rng.random_range(0..height)))

@@ -3,6 +3,7 @@ use crate::instance::MAPFInstance;
 use rand::Rng;
 
 pub trait GridGenerator {
+    fn name(&self) -> String;
     fn generate(&self, width: usize, height: usize, seed: Option<u64>) -> Result<Grid, String>;
 }
 
