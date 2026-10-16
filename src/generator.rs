@@ -15,6 +15,7 @@ pub fn generate_random_start_goal(
     let mut rng = rand::rng();
     let mut starts = Vec::new();
     let mut goals = Vec::new();
+    let free_cell_count = grid.width * grid.height - grid.obstacles.len();
 
     while starts.len() != num_agents {
         let start = (
@@ -41,12 +42,17 @@ pub fn generate_random_start_goal(
         if grid.obstacles.contains(&goal) {
             continue;
         }
-        if allow_duplicate_sg && goals.contains(&goal) {
+        if !allow_duplicate_sg && goals.contains(&goal) {
             continue;
         }
 
         let i = goals.len();
         if starts[i] == goal {
+            if !allow_duplicate_sg && goals.len() + 1 == free_cell_count && !goals.is_empty() {
+                let previous_goal = goals[0];
+                goals[0] = goal;
+                goals.push(previous_goal);
+            }
             continue; // Ensure start and goal are not the same
         }
         goals.push(goal);
@@ -62,4 +68,42 @@ pub fn generate_mapf_instance(
 ) -> Result<MAPFInstance, String> {
     let (starts, goals) = generate_random_start_goal(&grid, num_agents, allow_duplicate_sg);
     Ok(MAPFInstance::new(grid, starts, goals, true))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn duplicate_starts_and_goals_are_disallowed() {
+        let grid = Grid::new(3, 3, vec![(1, 1)]);
+        for _ in 0..32 {
+            let (starts, goals) = generate_random_start_goal(&grid, 8, false);
+            assert_eq!(starts.len(), 8);
+            assert_eq!(goals.len(), 8);
+            assert_eq!(starts.iter().collect::<HashSet<_>>().len(), 8);
+            assert_eq!(goals.iter().collect::<HashSet<_>>().len(), 8);
+            for (start, goal) in starts.iter().zip(&goals) {
+                assert_ne!(start, goal);
+                assert!(!grid.obstacles.contains(start));
+                assert!(!grid.obstacles.contains(goal));
+            }
+        }
+    }
+
+    #[test]
+    fn duplicate_starts_and_goals_are_allowed() {
+        let grid = Grid::new(2, 1, vec![]);
+        let (starts, goals) = generate_random_start_goal(&grid, 3, true);
+        assert_eq!(starts.len(), 3);
+        assert_eq!(goals.len(), 3);
+        assert!(starts.iter().collect::<HashSet<_>>().len() < starts.len());
+        assert!(goals.iter().collect::<HashSet<_>>().len() < goals.len());
+        for (start, goal) in starts.iter().zip(&goals) {
+            assert_ne!(start, goal);
+            assert!(start.0 < grid.width && start.1 < grid.height);
+            assert!(goal.0 < grid.width && goal.1 < grid.height);
+        }
+    }
 }
