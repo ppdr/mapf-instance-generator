@@ -40,6 +40,7 @@ impl MAPFInstance {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
 
         let map_path = format!("{}/{}.map", dir, base_name);
+        let map_basename = format!("{}.map", base_name);
         let scen_path = format!("{}/{}.scen", dir, base_name);
 
         // Save map file
@@ -53,7 +54,7 @@ impl MAPFInstance {
             writeln!(
                 file,
                 "0\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t0",
-                map_path,
+                map_basename,
                 self.grid.width,
                 self.grid.height,
                 self.starts[i].0,
@@ -65,5 +66,58 @@ impl MAPFInstance {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn scenario_map_reference_is_relative_and_survives_directory_move() {
+        let unique_id = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "mapf-map-reference-{}-{}",
+            std::process::id(),
+            unique_id
+        ));
+        let dataset = root.join("dataset").join("nested");
+        let instance = MAPFInstance::new(
+            Grid::new(3, 2, vec![(1, 1)]),
+            vec![(0, 0), (2, 0)],
+            vec![(2, 1), (0, 1)],
+            false,
+        );
+        instance
+            .save_instance_files(dataset.to_str().unwrap(), "0000")
+            .unwrap();
+
+        let moved = root.join("moved");
+        std::fs::rename(&dataset, &moved).unwrap();
+        let scenario = std::fs::read_to_string(moved.join("0000.scen")).unwrap();
+        let map = std::fs::read_to_string(moved.join("0000.map")).unwrap();
+        let references = scenario
+            .lines()
+            .skip(1)
+            .map(|line| {
+                let reference = line.split_whitespace().nth(1).unwrap();
+                (
+                    reference.to_string(),
+                    std::fs::read_to_string(moved.join(reference)),
+                )
+            })
+            .collect::<Vec<_>>();
+        std::fs::remove_dir_all(&root).unwrap();
+
+        assert_eq!(references.len(), 2);
+        for (reference, referenced_map) in references {
+            assert_eq!(reference, "0000.map");
+            assert_eq!(referenced_map.unwrap(), map);
+        }
+        assert!(map.contains("height 2\nwidth 3\n"));
     }
 }
