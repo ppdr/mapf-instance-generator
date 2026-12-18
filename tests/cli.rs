@@ -13,7 +13,10 @@ impl TestDir {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("mapf-paired-{}-{nonce}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "mapf-instance-metadata-{}-{nonce}",
+            std::process::id()
+        ));
         fs::create_dir(&dir).unwrap();
         Self(dir)
     }
@@ -47,11 +50,10 @@ fn assert_success(output: Output) {
     );
 }
 
-fn random_pair(dir: &Path, agents: &str) -> Output {
+fn random_instance(dir: &Path, agents: &str) -> Output {
     run(
         dir,
         &[
-            "--paired",
             "-m",
             "random",
             "-w",
@@ -73,14 +75,14 @@ fn read_metadata(dir: &Path) -> Value {
 }
 
 #[test]
-fn paired_output_is_reproducible_and_references_the_corresponding_map() {
+fn output_is_reproducible_and_references_the_corresponding_map() {
     let root = TestDir::new();
     let first = root.0.join("one");
     let replay = root.0.join("nested").join("replay");
     let different_k = root.0.join("different-k");
-    assert_success(random_pair(&first, "10"));
-    assert_success(random_pair(&replay, "10"));
-    assert_success(random_pair(&different_k, "11"));
+    assert_success(random_instance(&first, "10"));
+    assert_success(random_instance(&replay, "10"));
+    assert_success(random_instance(&different_k, "11"));
 
     for name in ["0000.map", "0000.scen", "0000.json"] {
         assert_eq!(
@@ -92,6 +94,8 @@ fn paired_output_is_reproducible_and_references_the_corresponding_map() {
 
     let metadata = read_metadata(&first);
     assert_eq!(metadata["schema_version"], 1);
+    assert!(metadata["instance_id"].is_string());
+    assert!(metadata.get("pair_id").is_none());
     assert_eq!(metadata["layout"], "random");
     assert_eq!(metadata["layout_options"]["density"], 0.15);
     assert_eq!(metadata["num_agents"], 10);
@@ -110,7 +114,7 @@ fn paired_output_is_reproducible_and_references_the_corresponding_map() {
     let changed = read_metadata(&different_k);
     assert_eq!(changed["num_agents"], 11);
     assert_ne!(metadata["map_seed"], changed["map_seed"]);
-    assert_ne!(metadata["pair_id"], changed["pair_id"]);
+    assert_ne!(metadata["instance_id"], changed["instance_id"]);
 
     let map_name = metadata["map"].as_str().unwrap();
     let scen_name = metadata["scenario"].as_str().unwrap();
@@ -155,15 +159,15 @@ fn paired_output_is_reproducible_and_references_the_corresponding_map() {
 }
 
 #[test]
-fn paired_output_does_not_overwrite_an_existing_directory() {
+fn output_does_not_overwrite_an_existing_directory() {
     let root = TestDir::new();
-    let dir = root.0.join("pair");
-    assert_success(random_pair(&dir, "10"));
+    let dir = root.0.join("instance");
+    assert_success(random_instance(&dir, "10"));
     let names = ["0000.map", "0000.scen", "0000.json"];
     let snapshot = names.map(|name| fs::read(dir.join(name)).unwrap());
-    let output = random_pair(&dir, "11");
+    let output = random_instance(&dir, "11");
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("Cannot create new paired output"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Cannot create new output directory"));
     assert_eq!(
         snapshot,
         names.map(|name| fs::read(dir.join(name)).unwrap())
@@ -171,14 +175,13 @@ fn paired_output_does_not_overwrite_an_existing_directory() {
 }
 
 #[test]
-fn paired_generation_terminates_when_no_map_can_fit_all_agents() {
+fn generation_terminates_when_no_map_can_fit_all_agents() {
     let root = TestDir::new();
     let dir = root.0.join("no-capacity");
     let output = run(
         &dir,
         &[
-            "--paired", "-m", "random", "-w", "3", "-h", "1", "-k", "3", "-d", "0.5", "--seed",
-            "42",
+            "-m", "random", "-w", "3", "-h", "1", "-k", "3", "-d", "0.5", "--seed", "42",
         ],
     );
     assert!(!output.status.success());
@@ -188,19 +191,55 @@ fn paired_generation_terminates_when_no_map_can_fit_all_agents() {
 }
 
 #[test]
-fn batch_mode_still_generates_numbered_map_and_scenario_files_only() {
+fn default_generation_records_random_seed_and_uses_a_new_default_directory() {
     let root = TestDir::new();
+    let dir = root.0.join("dataset/random_d0");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mapf-instance-generator"));
+    command
+        .current_dir(&root.0)
+        .args(["-m", "random", "-d", "0"]);
+
+    fs::create_dir_all(&dir).unwrap();
+    let output = command.output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Cannot create new output directory"));
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+
+    fs::remove_dir(&dir).unwrap();
+    assert_success(command.output().unwrap());
+    let metadata = read_metadata(&dir);
+    assert!(
+        metadata["base_seed"]
+            .as_str()
+            .unwrap()
+            .parse::<u64>()
+            .is_ok()
+    );
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 3);
+}
+
+#[test]
+fn batch_generates_metadata_for_each_numbered_instance() {
+    let root = TestDir::new();
+    let dir = root.0.join("batch");
     assert_success(run(
-        &root.0,
+        &dir,
         &[
             "-n", "2", "-m", "random", "-w", "4", "-h", "3", "-k", "2", "-d", "0", "--seed", "42",
         ],
     ));
-    assert_eq!(fs::read_dir(&root.0).unwrap().count(), 4);
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 6);
+    let mut ids = HashSet::new();
     for stem in ["0000", "0001"] {
         let map = format!("{stem}.map");
-        assert!(root.0.join(&map).is_file());
-        let scen = fs::read_to_string(root.0.join(format!("{stem}.scen"))).unwrap();
+        let scenario = format!("{stem}.scen");
+        let metadata: Value =
+            serde_json::from_slice(&fs::read(dir.join(format!("{stem}.json"))).unwrap()).unwrap();
+        assert_eq!(metadata["map"], map);
+        assert_eq!(metadata["scenario"], scenario);
+        assert!(ids.insert(metadata["instance_id"].as_str().unwrap().to_owned()));
+        assert!(dir.join(&map).is_file());
+        let scen = fs::read_to_string(dir.join(scenario)).unwrap();
         assert_eq!(scen.lines().count(), 3);
         assert!(
             scen.lines()

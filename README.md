@@ -1,25 +1,26 @@
 # mapf-instance-generator
 
-Generated `.map` and `.scen` files are saved together. Each scenario references
-its map by filename, relative to the scenario's directory, so the dataset can
-be moved without changing the scenario.
+Each generated instance includes a `.map`, a `.scen`, and a `.json` file.
+Each scenario references its map by filename, relative to the scenario's
+directory, so the dataset can be moved without changing the scenario.
 
-## Reproducible pairs for experiments
+## Reproducible instances for experiments
 
 ```sh
-cargo run --locked -- --paired -m random -k 10 --seed 42 --output-dir dataset/random-k10-seed42
+cargo run --locked -- -m random -k 10 --seed 42 --output-dir dataset/random-k10-seed42
 ```
 
-`--paired` generates exactly one pair and requires `--seed` and `--output-dir`.
-The output directory must not exist; choose a new one when replaying a pair or
-retrying after a write failure. Use `-n` without `--paired` for the existing
-batch mode, which still writes only `.map` and `.scen` files.
+By default, the generator creates one instance. Use `-n` to generate multiple
+instances, numbered from `0000`. Without `--seed`, the generator picks a random
+base seed and records it in the metadata. Without `--output-dir`, it uses
+`dataset/<generator_name>`. The output directory must not exist, even if it is
+the default path; choose a new directory when replaying or retrying a run.
 
-The output is `0000.map`, `0000.scen`, and `0000.json`. Benchmark readers should
-only consume pairs with a published `0000.json`; it is written after both
-input files. The v1 JSON contains:
+The first instance is written as `0000.map`, `0000.scen`, and `0000.json`.
+Benchmark readers should only consume instances with a published JSON file;
+it is written after both input files. The v1 JSON contains:
 
-- `schema_version` (`1`) and `pair_id` (an opaque, reproducible identifier
+- `schema_version` (`1`) and `instance_id` (an opaque, reproducible identifier
   independent of the output directory).
 - `layout` (`packing`, `random`, `room`, or `structured`), `width`, `height`,
   `num_agents`, and `layout_options` (the effective layout parameters,
@@ -34,9 +35,14 @@ input files. The v1 JSON contains:
 
 Replay with the same generator build (including locked dependencies), layout
 settings, grid dimensions, agent count, and base seed to reproduce all three
-files. Paired generation includes the agent count in the seed derivation;
-changing it does not intentionally reuse the same layout. Disconnected maps
-and maps with too few free cells are skipped, up to 100 attempts per pair.
+files. Seed derivation includes the agent count; changing it does not
+intentionally reuse the same layout.
+Disconnected maps and maps with too few free cells are skipped, up to 100
+attempts per requested instance across the run.
+
+Remove `--instance-with-metadata` (or its predecessor `--paired`) from scripts:
+metadata is now always generated. Readers of older metadata should use
+`instance_id` instead of `pair_id` for new outputs. `schema_version` remains `1`.
 
 ## Agent placement
 

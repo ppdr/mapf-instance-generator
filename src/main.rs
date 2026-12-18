@@ -50,18 +50,10 @@ struct Args {
     #[arg(
         short = 'n',
         long = "num_instances",
-        required_unless_present = "paired",
+        default_value_t = 1,
         help = "Number of instances to generate"
     )]
-    instances: Option<usize>,
-
-    #[arg(
-        long,
-        conflicts_with = "instances",
-        requires_all = ["seed", "output_dir"],
-        help = "Generate one reproducible pair with JSON metadata in a new output directory"
-    )]
-    paired: bool,
+    instances: usize,
 
     #[arg(
         short = 'w',
@@ -117,7 +109,7 @@ struct Args {
 
     #[arg(
         long = "output-dir",
-        help = "Output directory for generated .map and .scen files"
+        help = "New output directory for generated .map, .scen, and .json files"
     )]
     output_dir: Option<PathBuf>,
 }
@@ -209,14 +201,14 @@ impl LayoutOptions {
         }
     }
 
-    fn validate_paired(&self, args: &Args) -> io::Result<usize> {
+    fn validate_generation(&self, args: &Args) -> io::Result<usize> {
         let cells = args
             .width
             .checked_mul(args.height)
             .ok_or_else(|| invalid_input("Grid area overflows usize"))?;
         if args.agents == 0 || cells < args.agents.max(2) {
             return Err(invalid_input(
-                "Paired generation requires at least one agent and enough grid cells for distinct starts and goals",
+                "Instance generation requires at least one agent and enough grid cells for distinct starts and goals",
             ));
         }
         match self {
@@ -256,9 +248,9 @@ impl LayoutOptions {
 }
 
 #[derive(Serialize)]
-struct PairMetadata<'a> {
+struct InstanceMetadata<'a> {
     schema_version: u32,
-    pair_id: String,
+    instance_id: String,
     layout: &'a str,
     layout_options: &'a LayoutOptions,
     width: usize,
@@ -275,7 +267,7 @@ fn invalid_input(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message.into())
 }
 
-fn create_pair_dir(dir: &Path) -> io::Result<()> {
+fn create_new_output_dir(dir: &Path) -> io::Result<()> {
     if let Some(parent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
     }
@@ -283,14 +275,18 @@ fn create_pair_dir(dir: &Path) -> io::Result<()> {
         io::Error::new(
             err.kind(),
             format!(
-                "Cannot create new paired output directory {}: {err}",
+                "Cannot create new output directory {}: {err}",
                 dir.display()
             ),
         )
     })
 }
 
-fn save_pair_metadata(dir: &Path, base_name: &str, metadata: &PairMetadata<'_>) -> io::Result<()> {
+fn save_instance_metadata(
+    dir: &Path,
+    base_name: &str,
+    metadata: &InstanceMetadata<'_>,
+) -> io::Result<()> {
     let temporary_path = dir.join(format!("{base_name}.json.tmp"));
     let mut file = fs::File::create(&temporary_path)?;
     serde_json::to_writer_pretty(&mut file, metadata)?;
@@ -301,20 +297,12 @@ fn save_pair_metadata(dir: &Path, base_name: &str, metadata: &PairMetadata<'_>) 
 fn main() -> io::Result<()> {
     let args = Args::parse();
     let options = LayoutOptions::from_args(&args)?;
-    let paired_cells = if args.paired {
-        Some(options.validate_paired(&args)?)
-    } else {
-        None
-    };
+    let grid_cells = options.validate_generation(&args)?;
     let generator = options.generator();
     let generator_name = generator.name();
     let base_seed = args.seed.unwrap_or_else(rand::random);
-    let seed_origin = if args.paired {
-        base_seed ^ (args.agents as u64).wrapping_mul(SEED_STRIDE)
-    } else {
-        base_seed
-    };
-    let instance_count = args.instances.unwrap_or(1);
+    let seed_origin = base_seed ^ (args.agents as u64).wrapping_mul(SEED_STRIDE);
+    let instance_count = args.instances;
     let output_dir = args
         .output_dir
         .unwrap_or_else(|| PathBuf::from(format!("dataset/{generator_name}")));
@@ -337,9 +325,7 @@ fn main() -> io::Result<()> {
         let grid = generator
             .generate(args.width, args.height, Some(map_seed))
             .map_err(io::Error::other)?;
-        let rejection = if paired_cells
-            .is_some_and(|cells| cells - grid.obstacles.len() < args.agents.max(2))
-        {
+        let rejection = if grid_cells - grid.obstacles.len() < args.agents.max(2) {
             Some("map with too few free cells")
         } else if !grid.is_connected() {
             Some("disconnected map")
@@ -360,37 +346,35 @@ fn main() -> io::Result<()> {
         let output_path = output_dir
             .to_str()
             .ok_or_else(|| invalid_input("Invalid output path"))?;
-        if args.paired {
-            create_pair_dir(&output_dir)?;
+        if generated == 0 {
+            create_new_output_dir(&output_dir)?;
         }
 
         instance
             .save_instance_files(output_path, &base_name)
             .map_err(io::Error::other)?;
-        if args.paired {
-            let (width, height, num_agents) = (args.width, args.height, args.agents);
-            let layout = &args.method;
-            save_pair_metadata(
-                &output_dir,
-                &base_name,
-                &PairMetadata {
-                    schema_version: 1,
-                    pair_id: format!(
-                        "v1:{layout}:{generator_name}:{width}x{height}:{num_agents}:{base_seed}:{map_seed}"
-                    ),
-                    layout,
-                    layout_options: &options,
-                    width,
-                    height,
-                    num_agents,
-                    base_seed: base_seed.to_string(),
-                    map_seed: map_seed.to_string(),
-                    agent_seed: agent_seed.to_string(),
-                    map: format!("{base_name}.map"),
-                    scenario: format!("{base_name}.scen"),
-                },
-            )?;
-        }
+        let (width, height, num_agents) = (args.width, args.height, args.agents);
+        let layout = &args.method;
+        save_instance_metadata(
+            &output_dir,
+            &base_name,
+            &InstanceMetadata {
+                schema_version: 1,
+                instance_id: format!(
+                    "v1:{layout}:{generator_name}:{width}x{height}:{num_agents}:{base_seed}:{map_seed}"
+                ),
+                layout,
+                layout_options: &options,
+                width,
+                height,
+                num_agents,
+                base_seed: base_seed.to_string(),
+                map_seed: map_seed.to_string(),
+                agent_seed: agent_seed.to_string(),
+                map: format!("{base_name}.map"),
+                scenario: format!("{base_name}.scen"),
+            },
+        )?;
         generated += 1;
         println!(
             "Generated {}/{} instance {} (map_seed={}, agent_seed={})",
