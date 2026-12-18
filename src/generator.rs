@@ -1,6 +1,6 @@
 use crate::grid::Grid;
 use crate::instance::MAPFInstance;
-use rand::Rng;
+use rand::SeedableRng;
 
 pub trait GridGenerator {
     fn name(&self) -> String;
@@ -12,7 +12,25 @@ pub fn generate_random_start_goal(
     num_agents: usize,
     allow_duplicate_sg: bool,
 ) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
-    let mut rng = rand::rng();
+    generate_random_start_goal_with_rng(grid, num_agents, allow_duplicate_sg, &mut rand::rng())
+}
+
+pub fn generate_random_start_goal_seeded(
+    grid: &Grid,
+    num_agents: usize,
+    allow_duplicate_sg: bool,
+    seed: u64,
+) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
+    let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+    generate_random_start_goal_with_rng(grid, num_agents, allow_duplicate_sg, &mut rng)
+}
+
+fn generate_random_start_goal_with_rng<R: rand::Rng>(
+    grid: &Grid,
+    num_agents: usize,
+    allow_duplicate_sg: bool,
+    rng: &mut R,
+) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
     let mut starts = Vec::new();
     let mut goals = Vec::new();
     let free_cell_count = grid.width * grid.height - grid.obstacles.len();
@@ -90,6 +108,14 @@ mod tests {
                 assert!(!grid.obstacles.contains(goal));
             }
         }
+    }
+
+    #[test]
+    fn seeded_start_goal_generation_is_reproducible() {
+        let grid = Grid::new(8, 8, vec![(3, 3), (4, 4)]);
+        let first = generate_random_start_goal_seeded(&grid, 10, false, 42);
+        let second = generate_random_start_goal_seeded(&grid, 10, false, 42);
+        assert_eq!(first, second);
     }
 
     #[test]

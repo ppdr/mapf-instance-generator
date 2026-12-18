@@ -104,18 +104,20 @@ mod tests {
             .lines()
             .skip(1)
             .map(|line| {
-                let reference = line.split_whitespace().nth(1).unwrap();
-                (
-                    reference.to_string(),
-                    std::fs::read_to_string(moved.join(reference)),
-                )
+                let fields = line.split_whitespace().collect::<Vec<_>>();
+                let referenced_map = std::fs::read_to_string(moved.join(fields[1]));
+                (fields, referenced_map)
             })
             .collect::<Vec<_>>();
         std::fs::remove_dir_all(&root).unwrap();
 
         assert_eq!(references.len(), 2);
-        for (reference, referenced_map) in references {
-            assert_eq!(reference, "0000.map");
+        let expected_rows = [
+            ["0", "0000.map", "3", "2", "0", "0", "2", "1", "0"],
+            ["0", "0000.map", "3", "2", "2", "0", "0", "1", "0"],
+        ];
+        for ((fields, referenced_map), expected) in references.into_iter().zip(expected_rows) {
+            assert_eq!(fields, expected);
             assert_eq!(referenced_map.unwrap(), map);
         }
         assert!(map.contains("height 2\nwidth 3\n"));
